@@ -23,7 +23,7 @@ from pathlib import Path
 URL = os.environ["SITE_URL"]  # adres strony ze szkoleniami (sekret SITE_URL)
 
 # >>> ZMIEŃ NA WŁASNY, trudny do odgadnięcia temat (to jest jak "hasło" kanału) <<<
-NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "zmien-mnie")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "kawowy-kraken-1994")
 
 STATE_FILE = Path(__file__).with_name("kawa_state.json")
 SOLD_OUT_MARKER = "Brak miejsc"
