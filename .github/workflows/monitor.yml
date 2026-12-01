@@ -2,7 +2,7 @@ name: Kawa monitor
 
 on:
   schedule:
-    - cron: "*/10 * * * *"   # co ~10 min (GitHub bywa opóźniony)
+    - cron: - cron: "3-59/5 * * * *"   # co ~5 min (GitHub bywa opóźniony)
   workflow_dispatch:          # ręczne uruchomienie z przeglądarki
 
 permissions:
