@@ -16,23 +16,33 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 from html import unescape
 from pathlib import Path
 
-URL = os.environ["SITE_URL"]  # adres strony ze szkoleniami (sekret SITE_URL)
+URL = os.environ.get("SITE_URL") or "https://thekraken.pl/szkolenia/"  # sekret SITE_URL ma pierwszeństwo
 
-# >>> ZMIEŃ NA WŁASNY, trudny do odgadnięcia temat (to jest jak "hasło" kanału) <<<
-NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "kawowy-kraken-1994")
+# Temat ntfy bierzemy z sekretu NTFY_TOPIC (nie wpisuj tu prawdziwego - repozytorium jest publiczne)
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "zmien-mnie")
 
 STATE_FILE = Path(__file__).with_name("kawa_state.json")
 SOLD_OUT_MARKER = "Brak miejsc"
 
 
-def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (kawa-monitor)"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read().decode("utf-8", errors="replace")
+def fetch(url, attempts=3):
+    """Pobiera stronę; przy chwilowym błędzie ponawia próbę z przerwą."""
+    last = None
+    for i in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (kawa-monitor)"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.read().decode("utf-8", errors="replace")
+        except Exception as e:  # 429, 5xx, timeout itp.
+            last = e
+            if i < attempts - 1:
+                time.sleep(10 * (i + 1))
+    raise last
 
 
 def parse_trainings(html):
@@ -55,9 +65,18 @@ def notify(title, message, click=URL):
     req = urllib.request.Request(
         f"https://ntfy.sh/{NTFY_TOPIC}",
         data=message.encode("utf-8"),
-        headers={"Title": title.encode("utf-8"), "Click": click, "Priority": "urgent", "Tags": "bell"},
+        headers={"Title": title.encode("utf-8"), "Click": click, "Priority": "high", "Tags": "bell"},
     )
     urllib.request.urlopen(req, timeout=30)
+
+
+FAIL_ALERT_AFTER = 3  # tyle błędów z rzędu, zanim dostaniesz powiadomienie o problemie
+
+
+def save(current, fails):
+    data = dict(current)
+    data["__meta__"] = {"fails": fails}
+    STATE_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def main():
@@ -66,14 +85,25 @@ def main():
         print("Wysłano test.")
         return
 
-    current = parse_trainings(fetch(URL))
-    if not current:
-        # Strona mogła zmienić układ - lepiej dać znać niż milczeć.
-        notify("Monitor: problem", "Nie znaleziono żadnych szkoleń - sprawdź stronę/skrypt.")
-        return
-
     first_run = not STATE_FILE.exists()
     old = {} if first_run else json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    fails = old.pop("__meta__", {}).get("fails", 0)
+
+    try:
+        current = parse_trainings(fetch(URL))
+        error = None if current else "nie znaleziono żadnych szkoleń (zmiana układu strony?)"
+    except Exception as e:
+        current, error = {}, f"błąd pobierania: {e}"
+
+    if error:
+        # Chwilowe potknięcia ignorujemy po cichu; alarm dopiero po kilku z rzędu.
+        fails += 1
+        print(f"Problem ({fails}): {error}")
+        if not first_run:
+            save(old, fails)
+            if fails == FAIL_ALERT_AFTER:
+                notify("Monitor: problem", f"{FAIL_ALERT_AFTER} nieudane sprawdzenia z rzędu: {error}")
+        return  # kończymy bez błędu, żeby GitHub nie słał maili o czerwonym uruchomieniu
 
     if not first_run:
         for url, t in current.items():
@@ -83,7 +113,7 @@ def main():
             elif old[url]["sold_out"] and not t["sold_out"]:
                 notify("Zwolniły się miejsca!", t["title"], click=url)
 
-    STATE_FILE.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+    save(current, 0)
     print(f"OK, {len(current)} szkoleń" + (" (pierwsze uruchomienie - zapisano stan wyjściowy)" if first_run else ""))
 
 
