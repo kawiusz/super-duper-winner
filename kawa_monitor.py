@@ -21,7 +21,7 @@ import urllib.request
 from html import unescape
 from pathlib import Path
 
-URL = os.environ.get("SITE_URL") or "https://thekraken.pl/szkolenia/"  # sekret SITE_URL ma pierwszeństwo
+URL = os.environ["SITE_URL"]  # adres strony pochodzi z sekretu SITE_URL
 
 # Temat ntfy bierzemy z sekretu NTFY_TOPIC (nie wpisuj tu prawdziwego - repozytorium jest publiczne)
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "zmien-mnie")
