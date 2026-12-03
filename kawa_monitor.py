@@ -56,7 +56,7 @@ def parse_trainings(html):
         if not link:
             continue
         title = re.search(r"<h2[^>]*>(.*?)</h2>", block, re.S)
-        title = unescape(re.sub(r"<[^>]+>", "", title.group(1))).strip() if title else link.group(1)
+        title = " ".join(unescape(re.sub(r"<[^>]+>", "", title.group(1))).split()) if title else link.group(1)
         result[link.group(1)] = {"title": title, "sold_out": SOLD_OUT_MARKER in block}
     return result
 
@@ -110,8 +110,11 @@ def main():
             if url not in old:
                 state = "BRAK MIEJSC" if t["sold_out"] else "SĄ MIEJSCA!"
                 notify(f"Nowe szkolenie: {state}", t["title"], click=url)
-            elif old[url]["sold_out"] and not t["sold_out"]:
-                notify("Zwolniły się miejsca!", t["title"], click=url)
+            else:
+                if old[url]["sold_out"] and not t["sold_out"]:
+                    notify("Zwolniły się miejsca!", t["title"], click=url)
+                if old[url].get("title") != t["title"]:
+                    notify("Zmiana w szkoleniu", f'{old[url].get("title")}  ->  {t["title"]}', click=url)
 
     save(current, 0)
     print(f"OK, {len(current)} szkoleń" + (" (pierwsze uruchomienie - zapisano stan wyjściowy)" if first_run else ""))
